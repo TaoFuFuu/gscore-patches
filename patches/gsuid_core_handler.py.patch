@@ -1,0 +1,9 @@
+--- a/gsuid_core/handler.py
++++ b/gsuid_core/handler.py
+@@ -50,7 +50,7 @@
+
+
+
+-_INBOUND_SLOTS = 32
++_INBOUND_SLOTS = 1
+

@@ -358,3 +358,79 @@ GsCore 升级会覆盖 `gsuid_core/` 下的全部文件，插件升级会覆盖 
 - 第 4、5 条改的是第三方插件源码，插件更新会被覆盖
 - `PicQuality` 降到 65 后面板图细节会有损失，觉得糊就调回 75 左右
 - 群聊「绑定设备」会让设备指纹公开，介意就改回 `DIRECT`
+
+---
+
+## 2026-11-29  升级到 0.12.4
+
+记录时的版本：GsCore v0.12.4（从 0.12.0 升上来）。
+
+**起因**：扫码登录拿得到 stoken，但用它换 cookie_token 一直失败，QQ 回「[登录]获取CK失败...」。
+上游 2026-11-26 提交 7118779「优化扫码登录复用已有 Cookie 和换票」改了 14 个文件
+（`account_request.py` +109 行等），随 0.12.2 发布，0.12.0 缺这段。
+
+### 这次新增的两条补丁
+
+#### 6. `gsuid_core/handler.py`  `_INBOUND_SLOTS`
+
+```python
+# 改前
+_INBOUND_SLOTS = 32
+# 改后
+_INBOUND_SLOTS = 1
+```
+
+机器只有 2 核 1.7G，32 路并发会把内存打爆。改成串行处理。
+
+#### 7. `gsuid_core/utils/database/base_models.py`  `_WRITE_BUDGET_S`
+
+```python
+# 改前
+_WRITE_BUDGET_S = 10.0
+# 改后
+_WRITE_BUDGET_S = 60.0
+```
+
+放宽数据库写预算，避免高峰写盘被截断。
+
+### 升级时踩的坑
+
+**插件代码在 `gsuid_core/plugins/` 里，不在 `data/`。**
+
+- `gsuid_core/plugins/`：三个插件的**代码本体**（GenshinUID / StarRailUID / ZZZeroUID，合计 139MB）
+- `data/GenshinUID` 等：**只是插件数据**（背景图、玩家缓存、图鉴），不含代码
+
+换代码时如果整个 `gsuid_core/` 删掉，插件就没了。表现是日志写
+「已初始化插件 commit 版本信息，共 0 个」，但服务照样能起来，不报错，很容易漏看。
+
+**升级流程修正**：
+
+```bash
+systemctl stop gscore
+cp -a /opt/gsuid_core/gsuid_core /opt/gsuid_core/gsuid_core.bak-<版本>
+cp -a /opt/gsuid_core/gsuid_core/plugins /opt/gsuid_core/plugins.bak-<版本>   # 别漏这条
+# 换代码
+cp -a /opt/gsuid_core/gsuid_core.bak-<版本>/plugins/. /opt/gsuid_core/gsuid_core/plugins/   # 换完补回来
+# 重打七条补丁
+systemctl restart gscore
+```
+
+### 源码下载
+
+`codeload.github.com` 直连可用：
+
+```bash
+curl -sL -o /tmp/g.zip https://codeload.github.com/Genshin-bots/gsuid_core/zip/refs/heads/master
+```
+
+默认分支是 **master**，不是 main（写死 main 会 404）。
+gh-proxy 拉 codeload 会返回 14 字节空壳，别用。
+
+### 升级后核对清单
+
+1. `systemctl is-active gscore` → active
+2. 日志里三个插件名都出现（GenshinUID / StarRailUID / ZZZeroUID）
+3. `_INBOUND_SLOTS = 1`、`_WRITE_BUDGET_S = 60.0` 确实生效
+4. `ls gsuid_core/plugins/` 不是空的
+5. `data/StarRailUID/user_char_aliases.json` 还在
+6. 内存 180–280MB（插件加载后比之前高一点是正常的）

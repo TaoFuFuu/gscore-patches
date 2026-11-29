@@ -1,0 +1,9 @@
+--- a/gsuid_core/utils/database/base_models.py
++++ b/gsuid_core/utils/database/base_models.py
+@@ -405,7 +405,7 @@
+
+
+
+-_WRITE_BUDGET_S = 10.0
++_WRITE_BUDGET_S = 60.0
+
